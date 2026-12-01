@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from core.access import allow
 from core.db import transaction
 from core.jobs import enqueue
-from domain import assessments, calibration_reads, designs
+from domain import assessments, calibration_reads, designs, recognition
 
 router = APIRouter(tags=["Marker measurement"])
 
@@ -25,7 +25,9 @@ def marker(code: str, _actor=Depends(allow())):
 def screen(code: str, _actor=Depends(allow("operator", "admin"))):
     with transaction() as conn:
         designs.draft(conn, code)
-        return enqueue(conn, "marker_screen", {"marker": code})
+        # 接单时刻钉住当时已发布的整版读样；排队跨过发布也不换版。
+        version_id = recognition.pin_for_screening(conn)
+        return enqueue(conn, "marker_screen", {"marker": code, "recognition_version_id": version_id})
 
 
 @router.get("/screenings/{ident}")
